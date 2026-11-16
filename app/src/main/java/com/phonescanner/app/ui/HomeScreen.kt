@@ -99,7 +99,7 @@ fun HomeScreen(
                         }
                         Column {
                             Text(
-                                text = "PhoneScanner",
+                                text = "PDFScanner",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold
                             )

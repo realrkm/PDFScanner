@@ -28,7 +28,7 @@ import kotlin.math.max
  */
 object A4PdfGenerator {
 
-    private const val APP_FOLDER = "PhoneScanner"
+    private const val APP_FOLDER = "PDFScanner"
 
     /**
      * Renders [pages] into an A4 PDF at 300 DPI resolution in the given [orientation]

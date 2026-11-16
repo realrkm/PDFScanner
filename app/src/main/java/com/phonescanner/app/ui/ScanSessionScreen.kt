@@ -454,7 +454,7 @@ fun ScanSessionScreen(
             },
             text = {
                 Text(
-                    text = "\"${exported.displayName}\" has been saved to Documents/PhoneScanner.",
+                    text = "\"${exported.displayName}\" has been saved to Documents/PDFScanner.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
