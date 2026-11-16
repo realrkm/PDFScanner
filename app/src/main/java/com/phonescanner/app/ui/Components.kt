@@ -1,0 +1,154 @@
+package com.phonescanner.app.ui
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Matrix
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CropLandscape
+import androidx.compose.material.icons.filled.CropPortrait
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Size
+import coil.transform.Transformation
+import com.phonescanner.app.model.A4Orientation
+import com.phonescanner.app.model.ScannedPage
+
+/**
+ * Coil transformation that rotates a bitmap clockwise by [degrees] (0, 90, 180, 270)
+ * before ContentScale.Fit lays it out inside the A4 frame.
+ */
+class RotateTransformation(private val degrees: Int) : Transformation {
+    override val cacheKey: String = "rotate_$degrees"
+
+    override suspend fun transform(input: Bitmap, size: Size): Bitmap {
+        val normalized = ((degrees % 360) + 360) % 360
+        if (normalized == 0) return input
+        val matrix = Matrix().apply { postRotate(normalized.toFloat()) }
+        return Bitmap.createBitmap(input, 0, 0, input.width, input.height, matrix, true)
+    }
+}
+
+@Composable
+fun A4OrientationSelector(
+    selected: A4Orientation,
+    onSelect: (A4Orientation) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        A4Orientation.entries.forEach { orientation ->
+            val isSelected = orientation == selected
+            val icon = if (orientation == A4Orientation.PORTRAIT) {
+                Icons.Default.CropPortrait
+            } else {
+                Icons.Default.CropLandscape
+            }
+            FilterChip(
+                selected = isSelected,
+                onClick = { onSelect(orientation) },
+                label = { Text("A4 ${orientation.label}") },
+                leadingIcon = {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            )
+        }
+    }
+}
+
+@Composable
+fun A4SheetPreview(
+    page: ScannedPage,
+    orientation: A4Orientation,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    Surface(
+        modifier = modifier
+            .aspectRatio(orientation.aspectRatio)
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant,
+                shape = RoundedCornerShape(4.dp)
+            ),
+        shape = RoundedCornerShape(4.dp),
+        color = Color.White,
+        shadowElevation = 2.dp
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.White)
+                .padding(4.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(page.imageFile)
+                    .transformations(RotateTransformation(page.rotationDegrees))
+                    .crossfade(true)
+                    .build(),
+                contentDescription = "Scanned document page",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
+}
+
+fun openPdfDocument(context: Context, uri: Uri) {
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, "application/pdf")
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    try {
+        context.startActivity(Intent.createChooser(intent, "Open A4 PDF"))
+    } catch (_: Exception) {
+        Toast.makeText(context, "No PDF viewer app found on this device.", Toast.LENGTH_SHORT).show()
+    }
+}
+
+fun sharePdfDocument(context: Context, uri: Uri, title: String) {
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "application/pdf"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        putExtra(Intent.EXTRA_SUBJECT, title)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    try {
+        context.startActivity(Intent.createChooser(intent, "Share $title"))
+    } catch (_: Exception) {
+        Toast.makeText(context, "Unable to share PDF.", Toast.LENGTH_SHORT).show()
+    }
+}
