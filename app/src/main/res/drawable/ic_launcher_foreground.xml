@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Subtle drop shadow behind A4 document -->
+    <path
+        android:fillColor="#33000000"
+        android:pathData="M36,27 L64,27 L76,39 L76,81 C76,83.2 74.2,85 72,85 L36,85 C33.8,85 32,83.2 32,81 L32,31 C32,28.8 33.8,27 36,27 Z" />
+
+    <!-- Crisp white A4 document sheet with folded corner -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M35,25 L62,25 L74,37 L74,79 C74,81.2 72.2,83 70,83 L35,83 C32.8,83 31,81.2 31,79 L31,29 C31,26.8 32.8,25 35,25 Z" />
+
+    <!-- Folded top-right corner -->
+    <path
+        android:fillColor="#FFCBD5E1"
+        android:pathData="M62,25 L62,35 C62,36.1 62.9,37 64,37 L74,37 Z" />
+
+    <!-- Document text lines -->
+    <path
+        android:fillColor="#FF94A3B8"
+        android:pathData="M38,44 L58,44 L58,47 L38,47 Z" />
+    <path
+        android:fillColor="#FFCBD5E1"
+        android:pathData="M38,51 L66,51 L66,54 L38,54 Z" />
+    <path
+        android:fillColor="#FFCBD5E1"
+        android:pathData="M38,65 L62,65 L62,68 L38,68 Z" />
+    <path
+        android:fillColor="#FFCBD5E1"
+        android:pathData="M38,72 L55,72 L55,75 L38,75 Z" />
+
+    <!-- Glowing cyan scanner beam across the document -->
+    <path android:pathData="M25,57 L83,57 L83,61.5 L25,61.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="83"
+                android:endY="59"
+                android:startX="25"
+                android:startY="59"
+                android:type="linear">
+                <item
+                    android:color="#0038BDF8"
+                    android:offset="0" />
+                <item
+                    android:color="#FF38BDF8"
+                    android:offset="0.2" />
+                <item
+                    android:color="#FF0EA5E9"
+                    android:offset="0.5" />
+                <item
+                    android:color="#FF38BDF8"
+                    android:offset="0.8" />
+                <item
+                    android:color="#0038BDF8"
+                    android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Corner viewfinder brackets -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M26,33 L26,25 L34,25"
+        android:strokeColor="#FF38BDF8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.8" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M74,25 L82,25 L82,33"
+        android:strokeColor="#FF38BDF8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.8" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M26,75 L26,83 L34,83"
+        android:strokeColor="#FF38BDF8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.8" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M74,83 L82,83 L82,75"
+        android:strokeColor="#FF38BDF8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.8" />
+</vector>
