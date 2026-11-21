@@ -23,14 +23,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -58,8 +62,11 @@ fun HomeScreen(
     orientation: A4Orientation,
     activePageCount: Int,
     recentPdfs: List<SavedPdfDocument>,
+    isImportingPdf: Boolean,
     onOrientationChange: (A4Orientation) -> Unit,
     onStartScan: () -> Unit,
+    onImportPdf: () -> Unit,
+    onEditRecentPdf: (SavedPdfDocument) -> Unit,
     onResumeSession: () -> Unit
 ) {
     val context = LocalContext.current
@@ -253,23 +260,52 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Recent A4 PDFs",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    if (recentPdfs.isNotEmpty()) {
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.surfaceVariant
-                        ) {
-                            Text(
-                                text = "${recentPdfs.size}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Recent A4 PDFs",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (recentPdfs.isNotEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.surfaceVariant
+                            ) {
+                                Text(
+                                    text = "${recentPdfs.size}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = onImportPdf,
+                        enabled = !isImportingPdf,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        if (isImportingPdf) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.FolderOpen,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
                             )
                         }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isImportingPdf) "Opening..." else "Import PDF",
+                            style = MaterialTheme.typography.labelMedium
+                        )
                     }
                 }
             }
@@ -326,6 +362,7 @@ fun HomeScreen(
                         pdf = pdf,
                         formattedSize = Formatter.formatShortFileSize(context, pdf.sizeBytes),
                         formattedDate = dateFormat.format(Date(pdf.createdAtMillis)),
+                        onEdit = { onEditRecentPdf(pdf) },
                         onOpen = { openPdfDocument(context, pdf.uri) },
                         onShare = { sharePdfDocument(context, pdf.uri, pdf.displayName) }
                     )
@@ -412,6 +449,7 @@ private fun RecentPdfCard(
     pdf: SavedPdfDocument,
     formattedSize: String,
     formattedDate: String,
+    onEdit: () -> Unit,
     onOpen: () -> Unit,
     onShare: () -> Unit
 ) {
@@ -462,11 +500,18 @@ private fun RecentPdfCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            IconButton(onClick = onEdit) {
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = "Edit PDF",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
             IconButton(onClick = onOpen) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                     contentDescription = "Open PDF",
-                    tint = MaterialTheme.colorScheme.primary
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             IconButton(onClick = onShare) {

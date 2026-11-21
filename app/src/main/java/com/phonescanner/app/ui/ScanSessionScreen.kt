@@ -28,12 +28,14 @@ import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +60,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.phonescanner.app.model.A4Orientation
+import com.phonescanner.app.model.EditingSource
+import com.phonescanner.app.model.PdfSourceType
 import com.phonescanner.app.model.SavedPdfDocument
 import com.phonescanner.app.model.ScannedPage
 import java.text.SimpleDateFormat
@@ -69,15 +73,17 @@ import java.util.Locale
 fun ScanSessionScreen(
     pages: List<ScannedPage>,
     orientation: A4Orientation,
+    editingSource: EditingSource,
     isGeneratingPdf: Boolean,
     lastExportedPdf: SavedPdfDocument?,
     onBack: () -> Unit,
     onOrientationChange: (A4Orientation) -> Unit,
     onScanMore: () -> Unit,
+    onEditPage: (String) -> Unit,
     onRemovePage: (String) -> Unit,
     onRotatePage: (String) -> Unit,
     onMovePage: (String, Int) -> Unit,
-    onGeneratePdf: (String) -> Unit,
+    onGeneratePdf: (String, Boolean) -> Unit,
     onDismissExportedPdf: () -> Unit
 ) {
     val context = LocalContext.current
@@ -264,6 +270,7 @@ fun ScanSessionScreen(
                             totalPages = pages.size,
                             orientation = orientation,
                             onClick = { previewPage = page },
+                            onEdit = { onEditPage(page.id) },
                             onRotate = { onRotatePage(page.id) },
                             onMoveBack = { onMovePage(page.id, -1) },
                             onMoveForward = { onMovePage(page.id, 1) },
@@ -362,10 +369,19 @@ fun ScanSessionScreen(
                             Text("Remove", color = MaterialTheme.colorScheme.error)
                         }
                         Button(
-                            onClick = { previewPage = null },
+                            onClick = {
+                                previewPage = null
+                                onEditPage(latestPage.id)
+                            },
                             shape = RoundedCornerShape(10.dp)
                         ) {
-                            Text("Done")
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Edit")
                         }
                     }
                 }
@@ -374,11 +390,21 @@ fun ScanSessionScreen(
     }
 
     if (showSaveDialog) {
-        val defaultName = remember {
-            val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-            "Scan_$stamp"
+        val canOverwrite = editingSource.type == PdfSourceType.APP_PDF && editingSource.originalUri != null
+        val defaultName = remember(editingSource) {
+            val existingBase = editingSource.displayName
+                ?.removeSuffix(".pdf")
+                ?.removeSuffix(".PDF")
+                ?.takeIf { it.isNotBlank() }
+            if (existingBase != null) {
+                "${existingBase}_edited"
+            } else {
+                val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                "Scan_$stamp"
+            }
         }
-        var fileName by remember { mutableStateOf(defaultName) }
+        var fileName by remember(defaultName) { mutableStateOf(defaultName) }
+        var overwriteOriginal by remember(canOverwrite) { mutableStateOf(false) }
 
         AlertDialog(
             onDismissRequest = { showSaveDialog = false },
@@ -392,7 +418,7 @@ fun ScanSessionScreen(
             },
             title = {
                 Text(
-                    text = "Create A4 PDF",
+                    text = if (canOverwrite) "Save Edited A4 PDF" else "Create A4 PDF",
                     fontWeight = FontWeight.Bold
                 )
             },
@@ -403,28 +429,56 @@ fun ScanSessionScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    OutlinedTextField(
-                        value = fileName,
-                        onValueChange = { fileName = it },
-                        label = { Text("PDF File Name") },
-                        suffix = { Text(".pdf") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    if (canOverwrite) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = !overwriteOriginal,
+                                onClick = { overwriteOriginal = false },
+                                label = { Text("New Copy") },
+                                modifier = Modifier.weight(1f)
+                            )
+                            FilterChip(
+                                selected = overwriteOriginal,
+                                onClick = { overwriteOriginal = true },
+                                label = { Text("Overwrite") },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    if (overwriteOriginal && canOverwrite) {
+                        Text(
+                            text = "Will overwrite \"${editingSource.displayName ?: "original PDF"}\" in place.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    } else {
+                        OutlinedTextField(
+                            value = fileName,
+                            onValueChange = { fileName = it },
+                            label = { Text("PDF File Name") },
+                            suffix = { Text(".pdf") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
                         showSaveDialog = false
-                        onGeneratePdf(fileName)
+                        onGeneratePdf(fileName, overwriteOriginal && canOverwrite)
                     },
                     shape = RoundedCornerShape(10.dp),
-                    enabled = fileName.isNotBlank()
+                    enabled = overwriteOriginal || fileName.isNotBlank()
                 ) {
-                    Text("Save PDF")
+                    Text(if (overwriteOriginal && canOverwrite) "Overwrite PDF" else "Save PDF")
                 }
             },
             dismissButton = {
@@ -496,6 +550,7 @@ private fun PageCard(
     totalPages: Int,
     orientation: A4Orientation,
     onClick: () -> Unit,
+    onEdit: () -> Unit,
     onRotate: () -> Unit,
     onMoveBack: () -> Unit,
     onMoveForward: () -> Unit,
@@ -582,6 +637,17 @@ private fun PageCard(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                             contentDescription = "Move page earlier",
                             modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onEdit,
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Edit page $pageNumber",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                     IconButton(

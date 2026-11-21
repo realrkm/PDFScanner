@@ -14,10 +14,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,12 +42,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Size
 import coil.transform.Transformation
 import com.phonescanner.app.model.A4Orientation
 import com.phonescanner.app.model.ScannedPage
+import com.phonescanner.app.model.SignatureAnnotation
+import com.phonescanner.app.model.TextAnnotation
+import com.phonescanner.app.model.WhiteoutAnnotation
 
 /**
  * Coil transformation that rotates a bitmap clockwise by [degrees] (0, 90, 180, 270)
@@ -166,13 +172,14 @@ fun A4SheetPreview(
         color = Color.White,
         shadowElevation = 5.dp
     ) {
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.White)
-                .padding(6.dp),
-            contentAlignment = Alignment.Center
         ) {
+            val sheetW = maxWidth
+            val sheetH = maxHeight
+
             AsyncImage(
                 model = ImageRequest.Builder(context)
                     .data(page.imageFile)
@@ -183,6 +190,45 @@ fun A4SheetPreview(
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize()
             )
+
+            page.annotations.forEach { annotation ->
+                when (annotation) {
+                    is WhiteoutAnnotation -> {
+                        Box(
+                            modifier = Modifier
+                                .offset(x = sheetW * annotation.left, y = sheetH * annotation.top)
+                                .size(width = sheetW * annotation.width, height = sheetH * annotation.height)
+                                .background(Color.White)
+                        )
+                    }
+
+                    is TextAnnotation -> {
+                        val scaledSp = (annotation.fontSizeSp * (sheetW.value / 360f)).coerceAtLeast(4f)
+                        Text(
+                            text = annotation.text,
+                            color = Color(annotation.colorArgb),
+                            fontSize = scaledSp.sp,
+                            lineHeight = (scaledSp * 1.2f).sp,
+                            fontWeight = if (annotation.isBold) FontWeight.Bold else FontWeight.Normal,
+                            modifier = Modifier.offset(
+                                x = sheetW * annotation.x,
+                                y = sheetH * annotation.y
+                            )
+                        )
+                    }
+
+                    is SignatureAnnotation -> {
+                        AsyncImage(
+                            model = annotation.signatureFile,
+                            contentDescription = "Signature",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .offset(x = sheetW * annotation.left, y = sheetH * annotation.top)
+                                .size(width = sheetW * annotation.width, height = sheetH * annotation.height)
+                        )
+                    }
+                }
+            }
         }
     }
 }

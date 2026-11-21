@@ -5,23 +5,32 @@ import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import com.phonescanner.app.model.A4Orientation
+import com.phonescanner.app.model.PageAnnotation
 import com.phonescanner.app.model.SavedPdfDocument
 import com.phonescanner.app.model.ScannedPage
+import com.phonescanner.app.model.SignatureAnnotation
+import com.phonescanner.app.model.TextAnnotation
+import com.phonescanner.app.model.WhiteoutAnnotation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
  * Generates 300 DPI A4 PDF documents from scanned pages and manages saved PDF files.
@@ -31,9 +40,9 @@ object A4PdfGenerator {
     private const val APP_FOLDER = "PDFScanner"
 
     /**
-     * Renders [pages] into an A4 PDF at 300 DPI resolution in the given [orientation]
-     * and saves it to the device's Documents/PhoneScanner folder (MediaStore on API 29+,
-     * app-private pdfs directory via FileProvider on API 26-28).
+     * Renders [pages] (including non-destructive annotations) into an A4 PDF at 300 DPI resolution
+     * in the given [orientation] and saves it to the device's Documents/PDFScanner folder
+     * (MediaStore on API 29+, app-private pdfs directory via FileProvider on API 26-28).
      */
     suspend fun generateAndSavePdf(
         context: Context,
@@ -44,8 +53,69 @@ object A4PdfGenerator {
         require(pages.isNotEmpty()) { "Cannot generate PDF with no pages" }
 
         val sanitizedName = sanitizePdfFileName(rawFileName)
+        val pdfDocument = buildPdfDocument(pages, orientation)
+        try {
+            writePdfToStorage(context, pdfDocument, sanitizedName)
+        } finally {
+            pdfDocument.close()
+        }
+    }
+
+    /**
+     * Renders [pages] (including non-destructive annotations) into an A4 PDF at 300 DPI resolution
+     * and overwrites an existing PDF at [existingUri].
+     */
+    suspend fun overwriteExistingPdf(
+        context: Context,
+        pages: List<ScannedPage>,
+        orientation: A4Orientation,
+        existingUri: Uri,
+        displayName: String
+    ): SavedPdfDocument = withContext(Dispatchers.IO) {
+        require(pages.isNotEmpty()) { "Cannot generate PDF with no pages" }
+
+        val pdfDocument = buildPdfDocument(pages, orientation)
+        try {
+            val resolver = context.contentResolver
+            val outputStream = try {
+                resolver.openOutputStream(existingUri, "wt")
+            } catch (_: Exception) {
+                null
+            } ?: resolver.openOutputStream(existingUri, "w")
+                ?: error("Failed to open output stream for $existingUri")
+
+            outputStream.use { out ->
+                pdfDocument.writeTo(out)
+            }
+
+            val sizeBytes = try {
+                resolver.openFileDescriptor(existingUri, "r")?.use { it.statSize } ?: 0L
+            } catch (_: Exception) {
+                0L
+            }
+
+            SavedPdfDocument(
+                id = existingUri.toString(),
+                displayName = displayName,
+                uri = existingUri,
+                sizeBytes = sizeBytes,
+                createdAtMillis = System.currentTimeMillis()
+            )
+        } finally {
+            pdfDocument.close()
+        }
+    }
+
+    private fun buildPdfDocument(
+        pages: List<ScannedPage>,
+        orientation: A4Orientation
+    ): PdfDocument {
         val pdfDocument = PdfDocument()
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        val canvasWidth = orientation.dpi300Width.toFloat()
+        val canvasHeight = orientation.dpi300Height.toFloat()
+        val pointScaleX = orientation.pdfPointWidth.toFloat() / canvasWidth
+        val pointScaleY = orientation.pdfPointHeight.toFloat() / canvasHeight
 
         try {
             pages.forEachIndexed { index, page ->
@@ -65,52 +135,139 @@ object A4PdfGenerator {
                     reqHeight = orientation.dpi300Height
                 )
 
-                if (bitmap != null) {
-                    try {
-                        val canvasWidth = orientation.dpi300Width.toFloat()
-                        val canvasHeight = orientation.dpi300Height.toFloat()
-                        val fitRect = A4LayoutMath.calculateFitRect(
-                            imageWidth = bitmap.width,
-                            imageHeight = bitmap.height,
-                            rotationDegrees = page.rotationDegrees,
-                            canvasWidth = canvasWidth,
-                            canvasHeight = canvasHeight
-                        )
-                        val (effW, effH) = A4LayoutMath.effectiveDimensions(
-                            imageWidth = bitmap.width,
-                            imageHeight = bitmap.height,
-                            rotationDegrees = page.rotationDegrees
-                        )
-
-                        // Map 300 DPI coordinates into exact A4 PostScript point coordinates (595x842 or 842x595)
-                        val pointScaleX = orientation.pdfPointWidth.toFloat() / canvasWidth
-                        val pointScaleY = orientation.pdfPointHeight.toFloat() / canvasHeight
-
-                        canvas.save()
-                        canvas.scale(pointScaleX, pointScaleY)
-
-                        val matrix = Matrix().apply {
-                            postTranslate(-bitmap.width / 2f, -bitmap.height / 2f)
-                            postRotate(page.rotationDegrees.toFloat())
-                            postScale(fitRect.width / effW.toFloat(), fitRect.height / effH.toFloat())
-                            postTranslate(
-                                fitRect.left + fitRect.width / 2f,
-                                fitRect.top + fitRect.height / 2f
+                // Map 300 DPI coordinates into exact A4 PostScript point coordinates (595x842 or 842x595)
+                canvas.save()
+                canvas.scale(pointScaleX, pointScaleY)
+                try {
+                    if (bitmap != null) {
+                        try {
+                            val fitRect = A4LayoutMath.calculateFitRect(
+                                imageWidth = bitmap.width,
+                                imageHeight = bitmap.height,
+                                rotationDegrees = page.rotationDegrees,
+                                canvasWidth = canvasWidth,
+                                canvasHeight = canvasHeight
                             )
+                            val (effW, effH) = A4LayoutMath.effectiveDimensions(
+                                imageWidth = bitmap.width,
+                                imageHeight = bitmap.height,
+                                rotationDegrees = page.rotationDegrees
+                            )
+
+                            val matrix = Matrix().apply {
+                                postTranslate(-bitmap.width / 2f, -bitmap.height / 2f)
+                                postRotate(page.rotationDegrees.toFloat())
+                                postScale(fitRect.width / effW.toFloat(), fitRect.height / effH.toFloat())
+                                postTranslate(
+                                    fitRect.left + fitRect.width / 2f,
+                                    fitRect.top + fitRect.height / 2f
+                                )
+                            }
+                            canvas.drawBitmap(bitmap, matrix, bitmapPaint)
+                        } finally {
+                            bitmap.recycle()
                         }
-                        canvas.drawBitmap(bitmap, matrix, paint)
-                        canvas.restore()
-                    } finally {
-                        bitmap.recycle()
                     }
+
+                    renderAnnotations(
+                        canvas = canvas,
+                        annotations = page.annotations,
+                        canvasWidth = canvasWidth,
+                        canvasHeight = canvasHeight,
+                        bitmapPaint = bitmapPaint
+                    )
+                } finally {
+                    canvas.restore()
                 }
 
                 pdfDocument.finishPage(pdfPage)
             }
-
-            writePdfToStorage(context, pdfDocument, sanitizedName)
-        } finally {
+            return pdfDocument
+        } catch (e: Exception) {
             pdfDocument.close()
+            throw e
+        }
+    }
+
+    private fun renderAnnotations(
+        canvas: Canvas,
+        annotations: List<PageAnnotation>,
+        canvasWidth: Float,
+        canvasHeight: Float,
+        bitmapPaint: Paint
+    ) {
+        if (annotations.isEmpty()) return
+
+        val whiteoutPaint = Paint().apply {
+            color = Color.WHITE
+            style = Paint.Style.FILL
+        }
+
+        for (annotation in annotations) {
+            when (annotation) {
+                is WhiteoutAnnotation -> {
+                    val left = annotation.left * canvasWidth
+                    val top = annotation.top * canvasHeight
+                    val right = (annotation.left + annotation.width) * canvasWidth
+                    val bottom = (annotation.top + annotation.height) * canvasHeight
+                    canvas.drawRect(left, top, right, bottom, whiteoutPaint)
+                }
+
+                is TextAnnotation -> {
+                    if (annotation.text.isEmpty()) continue
+                    val textPaint = Paint().apply {
+                        isAntiAlias = true
+                        color = annotation.colorArgb
+                        typeface = if (annotation.isBold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                        textSize = annotation.fontSizeSp * (canvasWidth / 360f)
+                    }
+                    val startX = annotation.x * canvasWidth
+                    val startY = annotation.y * canvasHeight - textPaint.fontMetrics.top
+                    val lines = annotation.text.split('\n')
+                    lines.forEachIndexed { lineIndex, line ->
+                        canvas.drawText(
+                            line,
+                            startX,
+                            startY + lineIndex * textPaint.fontSpacing,
+                            textPaint
+                        )
+                    }
+                }
+
+                is SignatureAnnotation -> {
+                    if (!annotation.signatureFile.exists()) continue
+                    val boxLeft = annotation.left * canvasWidth
+                    val boxTop = annotation.top * canvasHeight
+                    val boxWidth = annotation.width * canvasWidth
+                    val boxHeight = annotation.height * canvasHeight
+                    if (boxWidth <= 0f || boxHeight <= 0f) continue
+
+                    val sigBitmap = decodeSampledBitmap(
+                        file = annotation.signatureFile,
+                        reqWidth = boxWidth.roundToInt().coerceAtLeast(1),
+                        reqHeight = boxHeight.roundToInt().coerceAtLeast(1)
+                    ) ?: continue
+
+                    try {
+                        val fit = A4LayoutMath.calculateFitRect(
+                            imageWidth = sigBitmap.width,
+                            imageHeight = sigBitmap.height,
+                            rotationDegrees = 0,
+                            canvasWidth = boxWidth,
+                            canvasHeight = boxHeight
+                        )
+                        val dstRect = RectF(
+                            boxLeft + fit.left,
+                            boxTop + fit.top,
+                            boxLeft + fit.left + fit.width,
+                            boxTop + fit.top + fit.height
+                        )
+                        canvas.drawBitmap(sigBitmap, null, dstRect, bitmapPaint)
+                    } finally {
+                        sigBitmap.recycle()
+                    }
+                }
+            }
         }
     }
 

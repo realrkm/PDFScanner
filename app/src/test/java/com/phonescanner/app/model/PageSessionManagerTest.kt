@@ -58,4 +58,24 @@ class PageSessionManagerTest {
         val movedRight = PageSessionManager.movePage(initial, "2", 1)
         assertEquals(listOf("1", "3", "2"), movedRight.map { it.id })
     }
+
+    @Test
+    fun updatePageAnnotations_replacesMatchingPageAnnotationsOnly() {
+        val initial = listOf(page("1"), page("2"))
+        val annotations = listOf(
+            WhiteoutAnnotation(id = "w1", left = 0.1f, top = 0.2f, width = 0.3f, height = 0.05f),
+            TextAnnotation(id = "t1", text = "Approved", x = 0.1f, y = 0.2f, fontSizeSp = 18f, isBold = true)
+        )
+
+        val updated = PageSessionManager.updatePageAnnotations(initial, "1", annotations)
+
+        assertEquals(annotations, updated[0].annotations)
+        assertEquals(emptyList<PageAnnotation>(), updated[1].annotations)
+
+        val cleared = PageSessionManager.updatePageAnnotations(updated, "1", emptyList())
+        assertEquals(emptyList<PageAnnotation>(), cleared[0].annotations)
+
+        val unchanged = PageSessionManager.updatePageAnnotations(updated, "missing", emptyList())
+        assertEquals(annotations, unchanged[0].annotations)
+    }
 }

@@ -44,4 +44,15 @@ object PageSessionManager {
         mutable.add(targetIndex, item)
         return mutable
     }
+
+    /**
+     * Replaces the annotations list on the page with [pageId].
+     */
+    fun updatePageAnnotations(
+        current: List<ScannedPage>,
+        pageId: String,
+        annotations: List<PageAnnotation>
+    ): List<ScannedPage> = current.map { page ->
+        if (page.id == pageId) page.copy(annotations = annotations) else page
+    }
 }
